@@ -42,14 +42,15 @@ enum GameMode: String {
     case editor = "محرر السيناريو"
 }
 
-struct SpawnedUnit {
+struct SpawnedUnit: Identifiable {
     let id: UUID
     let type: EntityType
     var hp: Int
     let entity: ModelEntity
 }
 
-class ARGameCoordinator: NSObject, ObservableObject {
+@MainActor
+final class ARGameCoordinator: NSObject, ObservableObject {
     weak var arView: ARView?
     @Published var units: [SpawnedUnit] = []
     @Published var playerHP: Int = 150
@@ -63,14 +64,14 @@ class ARGameCoordinator: NSObject, ObservableObject {
     private var aiTimer: Timer?
 
     func setupARView(_ view: ARView) {
-        self.arView = view
+        arView = view
         let config = ARWorldTrackingConfiguration()
         config.planeDetection = [.horizontal]
         view.session.run(config)
 
         let anchor = AnchorEntity(plane: .horizontal)
         view.scene.addAnchor(anchor)
-        self.rootAnchor = anchor
+        rootAnchor = anchor
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         view.addGestureRecognizer(tap)
@@ -79,7 +80,7 @@ class ARGameCoordinator: NSObject, ObservableObject {
     }
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
-        guard mode == .editor, let arView = arView, let anchor = rootAnchor else { return }
+        guard mode == .editor, let arView, let anchor = rootAnchor else { return }
         let loc = gesture.location(in: arView)
         let results = arView.raycast(from: loc, allowing: .estimatedPlane, alignment: .horizontal)
         if let first = results.first {
@@ -91,27 +92,28 @@ class ARGameCoordinator: NSObject, ObservableObject {
 
     func spawnUnit(type: EntityType, at position: SIMD3<Float>) {
         guard let anchor = rootAnchor else { return }
+
         let mesh: MeshResource
         let color: UIColor
 
         switch type {
         case .swat:
-            mesh = MeshResource.generateCapsule(height: 0.45, radius: 0.1)
+            mesh = .generateCapsule(height: 0.45, radius: 0.1)
             color = .systemBlue
         case .criminal:
-            mesh = MeshResource.generateCapsule(height: 0.45, radius: 0.1)
+            mesh = .generateCapsule(height: 0.45, radius: 0.1)
             color = .systemRed
         case .cover:
-            mesh = MeshResource.generateBox(size: [0.6, 0.35, 0.15])
+            mesh = .generateBox(size: [0.6, 0.35, 0.15])
             color = .darkGray
         case .car:
-            mesh = MeshResource.generateBox(size: [0.5, 0.25, 0.9])
+            mesh = .generateBox(size: [0.5, 0.25, 0.9])
             color = .systemGreen
         case .apc:
-            mesh = MeshResource.generateBox(size: [0.65, 0.4, 1.1])
+            mesh = .generateBox(size: [0.65, 0.4, 1.1])
             color = .brown
         case .tank:
-            mesh = MeshResource.generateBox(size: [0.85, 0.45, 1.35])
+            mesh = .generateBox(size: [0.85, 0.45, 1.35])
             color = .systemTeal
         }
 
@@ -133,7 +135,6 @@ class ARGameCoordinator: NSObject, ObservableObject {
         playerHP = 150
         ammo = 30
         if index == 1 {
-            // اقتحام الغرفة
             spawnUnit(type: .swat, at: [-0.5, 0, -0.8])
             spawnUnit(type: .swat, at: [0.5, 0, -0.8])
             spawnUnit(type: .cover, at: [0.0, 0, -1.6])
@@ -141,7 +142,6 @@ class ARGameCoordinator: NSObject, ObservableObject {
             spawnUnit(type: .criminal, at: [0.6, 0, -2.3])
             statusText = "سيناريو 1: اقتحام الغرفة"
         } else if index == 2 {
-            // كمين الشارع والمدرعة
             spawnUnit(type: .apc, at: [-0.8, 0, -1.4])
             spawnUnit(type: .car, at: [0.8, 0, -1.5])
             spawnUnit(type: .swat, at: [0.0, 0, -1.0])
@@ -150,7 +150,6 @@ class ARGameCoordinator: NSObject, ObservableObject {
             spawnUnit(type: .criminal, at: [0.9, 0, -2.8])
             statusText = "سيناريو 2: كمين الشارع والمدرعة"
         } else {
-            // حصار الدبابة
             spawnUnit(type: .tank, at: [0.0, 0, -1.5])
             spawnUnit(type: .swat, at: [-0.9, 0, -1.1])
             spawnUnit(type: .swat, at: [0.9, 0, -1.1])
@@ -168,11 +167,12 @@ class ARGameCoordinator: NSObject, ObservableObject {
     }
 
     func firePlayerWeapon() {
-        guard ammo > 0, playerHP > 0, let arView = arView else { return }
+        guard ammo > 0, playerHP > 0, let arView else { return }
         ammo -= 1
         let center = CGPoint(x: arView.bounds.midX, y: arView.bounds.midY)
-        let hits = arView.hitTest(center)
-        if let first = hits.first, let id = UUID(uuidString: first.entity.name),
+
+        if let hitEntity = arView.entity(at: center),
+           let id = UUID(uuidString: hitEntity.name),
            let idx = units.firstIndex(where: { $0.id == id }) {
             if units[idx].type == .cover {
                 statusText = "أصبت الساتر!"
@@ -198,14 +198,15 @@ class ARGameCoordinator: NSObject, ObservableObject {
     private func startAI() {
         aiTimer?.invalidate()
         aiTimer = Timer.scheduledTimer(withTimeInterval: 1.4, repeats: true) { [weak self] _ in
-            guard let self = self, self.mode == .combat, self.playerHP > 0 else { return }
-            let enemies = self.units.filter { $0.type.isEnemy }
-            if !enemies.isEmpty {
-                // حركة بسيطة نحو الميدان + اشتباك
-                for e in enemies {
-                    e.entity.position.z += Float.random(in: -0.05...0.08)
+            Task { @MainActor in
+                guard let self, self.mode == .combat, self.playerHP > 0 else { return }
+                let enemies = self.units.filter { $0.type.isEnemy }
+                if !enemies.isEmpty {
+                    for e in enemies {
+                        e.entity.position.z += Float.random(in: -0.05...0.08)
+                    }
+                    self.playerHP = max(0, self.playerHP - 4)
                 }
-                self.playerHP = max(0, self.playerHP - 4)
             }
         }
     }
@@ -232,7 +233,6 @@ struct ContentView: View {
             ARViewContainer(coordinator: game)
                 .ignoresSafeArea()
 
-            // علامة التصويب في وسط الشاشة
             if game.mode == .combat && !showMenu {
                 Image(systemName: "plus")
                     .font(.title2.bold())
@@ -240,7 +240,6 @@ struct ContentView: View {
             }
 
             VStack {
-                // الشريط العلوي
                 HStack {
                     Button { showMenu.toggle() } label: {
                         Image(systemName: "line.3.horizontal")
@@ -261,7 +260,6 @@ struct ContentView: View {
 
                 Spacer()
 
-                // شريط المحرر أو أزرار القتال
                 if game.mode == .editor {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -309,7 +307,6 @@ struct ContentView: View {
                 }
             }
 
-            // القائمة الرئيسية
             if showMenu {
                 VStack(spacing: 14) {
                     Text("AR Tactical Shooter")
