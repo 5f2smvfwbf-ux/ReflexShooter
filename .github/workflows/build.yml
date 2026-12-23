@@ -21,8 +21,8 @@ jobs:
       - name: Build App (Unsigned)
         run: |
           xcodebuild build \
-            -project ReflexShooter.xcodeproj \
-            -scheme ReflexShooter \
+            -project ARTacticalShooter.xcodeproj \
+            -scheme ARTacticalShooter \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
@@ -33,11 +33,11 @@ jobs:
       - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/ReflexShooter.app Payload/
-          zip -r ReflexShooter.ipa Payload
+          cp -r build/Build/Products/Release-iphoneos/ARTacticalShooter.app Payload/
+          zip -r ARTacticalShooter.ipa Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ReflexShooter-IPA
-          path: ReflexShooter.ipa
+          name: ARTacticalShooter-IPA
+          path: ARTacticalShooter.ipa
