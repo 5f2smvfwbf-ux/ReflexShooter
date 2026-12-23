@@ -1,8 +1,8 @@
-name: ReflexShooter
+name: ARTacticalShooter
 options:
   bundleIdPrefix: com.demo
 targets:
-  ReflexShooter:
+  ARTacticalShooter:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
@@ -10,11 +10,12 @@ targets:
       - Sources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.demo.reflexshooter
+        PRODUCT_BUNDLE_IDENTIFIER: com.demo.artacticalshooter
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSCameraUsageDescription: "نحتاج صلاحية الكاميرا لتشغيل وضع الواقع المعزز (AR) وعرض الوحدات في بيئتك."
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
